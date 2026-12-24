@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101812">
+  <meta name="description" content="طراح نقشه و آماده‌ساز جست‌وجوی سید برای Minecraft Java">
+  <title>Minecraft Seed Designer</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="خانه">
+        <span class="brand-mark">M</span>
+        <span><strong>SEED DESIGNER</strong><small>استودیوی طراحی دنیا</small></span>
+      </a>
+
+      <div class="sidebar-section">
+        <div class="section-caption">ابزارهای نقشه</div>
+        <div class="tool-grid" id="tool-grid">
+          <button class="tool active" data-tool="village"><span>🏘️</span><b>روستا</b></button>
+          <button class="tool" data-tool="mountain"><span>⛰️</span><b>کوه</b></button>
+          <button class="tool" data-tool="forest"><span>🌲</span><b>جنگل</b></button>
+          <button class="tool" data-tool="lake"><span>💧</span><b>دریاچه</b></button>
+          <button class="tool" data-tool="river"><span>🌊</span><b>رودخانه</b></button>
+          <button class="tool" data-tool="cave"><span>🕳️</span><b>غار</b></button>
+          <button class="tool" data-tool="desert"><span>🏜️</span><b>بیابان</b></button>
+          <button class="tool" data-tool="stronghold"><span>🏰</span><b>استرانگ‌هولد</b></button>
+          <button class="tool" data-tool="island"><span>🏝️</span><b>جزیره</b></button>
+          <button class="tool" data-tool="spawn"><span>⭐</span><b>اسپاون</b></button>
+          <button class="tool" data-tool="ocean"><span>🌐</span><b>اقیانوس</b></button>
+          <button class="tool" data-tool="ruined_portal"><span>🌀</span><b>پورتال خراب</b></button>
+        </div>
+      </div>
+
+      <div class="sidebar-section settings-section">
+        <div class="section-caption">تنظیمات جهان</div>
+        <label class="field-label" for="world-version">نسخه بازی</label>
+        <select id="world-version" class="select-control">
+          <option value="26.3" selected>Java 26.3</option>
+        </select>
+        <label class="field-label" for="world-size">محدوده نقشه</label>
+        <select id="world-size" class="select-control">
+          <option value="4000">کوچک · ۴۰۰۰ بلوک</option>
+          <option value="8000" selected>متوسط · ۸۰۰۰ بلوک</option>
+          <option value="16000">بزرگ · ۱۶۰۰۰ بلوک</option>
+        </select>
+        <div class="hint-box"><span>✦</span><p>نشانگرها را روی نقشه بگذار. می‌توانی بعداً آن‌ها را با ماوس جابه‌جا کنی.</p></div>
+      </div>
+
+      <div class="sidebar-bottom">
+        <span class="connection-dot"></span>
+        <span>نسخه طراحی · ۰.۱</span>
+        <span class="sidebar-spacer"></span>
+        <span class="key-hint">DEL حذف</span>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">MINECRAFT JAVA · WORLD PLANNER</div>
+          <h1>طراح دنیای خودت</h1>
+        </div>
+        <div class="top-actions">
+          <button class="button button-quiet" id="clear-map" type="button">پاک‌کردن نقشه</button>
+          <button class="button button-outline" id="export-json" type="button"><span>⇩</span> خروجی طرح</button>
+          <button class="button button-primary" id="search-seed" type="button"><span>✦</span> آماده‌سازی جست‌وجوی سید</button>
+        </div>
+      </header>
+
+      <section class="map-toolbar">
+        <div class="map-title">
+          <span class="map-live-dot"></span>
+          <strong>نقشه‌ی طراحی</strong>
+          <span class="muted" id="map-scale-label">محدوده: ۸۰۰۰ بلوک</span>
+        </div>
+        <div class="map-controls">
+          <button class="icon-button" id="zoom-out" type="button" aria-label="کوچک‌نمایی">−</button>
+          <span id="zoom-label">۱۰۰٪</span>
+          <button class="icon-button" id="zoom-in" type="button" aria-label="بزرگ‌نمایی">+</button>
+          <button class="icon-button" id="zoom-reset" type="button" aria-label="بازنشانی بزرگ‌نمایی">⌂</button>
+          <span class="toolbar-divider"></span>
+          <button class="icon-button grid-toggle active" id="toggle-grid" type="button" aria-label="نمایش شبکه">▦</button>
+        </div>
+      </section>
+
+      <section class="map-stage">
+        <div class="map-frame" id="map-frame">
+          <canvas id="map-canvas" width="1200" height="760" aria-label="نقشه تعاملی طراحی دنیا"></canvas>
+          <div class="map-compass"><span>N</span><i>✦</i></div>
+          <div class="map-scale"><span></span><small>۱۰۰۰ بلوک</small></div>
+          <div class="map-corner-label">CONCEPT MAP · NOT WORLD GENERATION</div>
+        </div>
+        <div class="map-instructions">
+          <span><kbd>کلیک</kbd> افزودن مکان</span>
+          <span><kbd>کشیدن</kbd> جابه‌جایی نشانگر</span>
+          <span><kbd>Delete</kbd> حذف مکان انتخاب‌شده</span>
+          <span class="instruction-spacer"></span>
+          <span id="marker-count">۰ مکان روی نقشه</span>
+        </div>
+      </section>
+
+      <section class="bottom-panel">
+        <div class="panel-heading">
+          <div><span class="panel-icon">⌖</span><strong>طرح فعلی</strong></div>
+          <span class="muted">اطلاعات ذخیره‌شده در همین مرورگر</span>
+        </div>
+        <div class="summary-list" id="summary-list">
+          <div class="empty-summary">هنوز مکانی اضافه نشده است. از ابزارهای سمت راست استفاده کن.</div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="inspector">
+      <div class="inspector-header">
+        <div class="section-caption">ویژگی‌های مکان</div>
+        <span class="inspector-badge">EDITOR</span>
+      </div>
+
+      <div class="inspector-empty" id="inspector-empty">
+        <div class="empty-icon">⌖</div>
+        <strong>مکانی انتخاب نشده</strong>
+        <p>یک نشانگر روی نقشه انتخاب کن تا بتوانی نام، محدوده و اولویت آن را تغییر بدهی.</p>
+      </div>
+
+      <form class="inspector-form hidden" id="inspector-form">
+        <div class="selected-preview" id="selected-preview"><span id="selected-emoji">🏘️</span><div><strong id="selected-type">روستا</strong><small>مکان انتخاب‌شده</small></div></div>
+        <label class="field-label" for="feature-name">نام مکان</label>
+        <input class="text-control" id="feature-name" maxlength="40" autocomplete="off">
+        <div class="coordinate-card">
+          <div><small>مختصات X</small><strong id="coordinate-x">۰</strong></div>
+          <div><small>مختصات Z</small><strong id="coordinate-z">۰</strong></div>
+        </div>
+        <label class="field-label" for="feature-radius">محدوده‌ی تقریبی</label>
+        <div class="range-row"><input id="feature-radius" type="range" min="100" max="2000" step="100" value="500"><strong id="radius-value">۵۰۰</strong></div>
+        <label class="field-label" for="feature-priority">اهمیت در جست‌وجو</label>
+        <select class="select-control" id="feature-priority">
+          <option value="required">ضروری</option>
+          <option value="preferred" selected>ترجیحی</option>
+          <option value="optional">اختیاری</option>
+        </select>
+        <div class="inspector-note">محدوده و اهمیت در فایل طرح ذخیره می‌شوند. هنوز به تولید واقعی زمین متصل نیستند.</div>
+        <div class="inspector-actions">
+          <button class="button button-danger" id="delete-feature" type="button">حذف مکان</button>
+          <button class="button button-outline full-width" id="duplicate-feature" type="button">کپی نشانگر</button>
+        </div>
+      </form>
+
+      <div class="inspector-footer">
+        <div class="save-state"><span class="save-dot"></span><span id="save-status">ذخیره خودکار فعال است</span></div>
+        <button class="text-button" id="reset-view" type="button">بازنشانی نمای نقشه</button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal-backdrop hidden" id="info-modal">
+    <section class="info-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button class="modal-close" id="modal-close" type="button" aria-label="بستن">×</button>
+      <div class="modal-symbol">✦</div>
+      <h2 id="modal-title">طرح جست‌وجو آماده شد</h2>
+      <p id="modal-message">فایل طرح ساخته شد.</p>
+      <div class="modal-warning"><strong>نکته مهم</strong><span>این نسخه هنوز موتور تولید و بررسی Seed در Java 26.3 را ندارد؛ بنابراین سید ساختگی یا تأییدنشده نمایش نمی‌دهد.</span></div>
+      <button class="button button-primary full-width" id="modal-confirm" type="button">متوجه شدم</button>
+    </section>
+  </div>
+</body>
+</html>
