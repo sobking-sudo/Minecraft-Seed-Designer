@@ -67,7 +67,7 @@
         <div class="top-actions">
           <button class="button button-quiet" id="clear-map" type="button">پاک‌کردن نقشه</button>
           <button class="button button-outline" id="export-json" type="button"><span>⇩</span> خروجی طرح</button>
-          <button class="button button-primary" id="search-seed" type="button"><span>✦</span> پیدا کردن سید واقعی</button>
+          <button class="button button-primary" id="search-seed" type="button"><span>✦</span> ساخت سید مطابق نقشه</button>
         </div>
       </header>
 
@@ -117,9 +117,15 @@
         <div class="engine-heading">
           <div>
             <div class="eyebrow">JAVA 26.3 · EXACT SEED SEARCH</div>
-            <h2>موتور جست‌وجوی سید</h2>
+            <h2>موتور ساخت و تأیید سید</h2>
           </div>
           <div class="engine-actions">
+            <label class="engine-limit-label" for="engine-threads">هسته‌ها</label>
+            <select id="engine-threads" class="select-control engine-limit" title="تعداد workerهای جست‌وجو">
+              <option value="1">۱</option>
+              <option value="2" selected>۲</option>
+              <option value="3">۳</option>
+            </select>
             <label class="engine-limit-label" for="engine-limit">تعداد نتیجه</label>
             <select id="engine-limit" class="select-control engine-limit">
               <option value="3">۳</option>
@@ -133,8 +139,11 @@
         </div>
         <p class="engine-status" id="engine-status" role="status" aria-live="polite">در انتظار شروع جست‌وجو…</p>
         <div class="engine-metrics">
-          <div><strong id="engine-checked">۰</strong><span>سید بررسی‌شده</span></div>
-          <div><strong id="engine-found">۰</strong><span>نتیجه پیدا شده</span></div>
+          <div><strong id="engine-checked">۰</strong><span>سیدهایی که کامل ارزیابی شدند</span></div>
+          <div><strong id="engine-filtered">۰</strong><span>حالت‌های ردشده در غربال سریع</span></div>
+          <div><strong id="engine-layouts">۰</strong><span>چیدمان‌های ساختاری آزمایش‌شده</span></div>
+          <div><strong id="engine-speed">۰/ثانیه</strong><span>سرعت ارزیابی کامل</span></div>
+          <div><strong id="engine-found">۰</strong><span>سید منطبق پیدا شده</span></div>
           <div><strong id="engine-criteria">۰</strong><span>شرط قابل بررسی</span></div>
         </div>
         <p class="engine-note" id="engine-note">برای شروع، نشانگرهای نقشه را قرار بده. بار اول اطلاعات رسمی نسل دنیای Minecraft 26.3 از اینترنت دریافت و در مرورگر ذخیره می‌شود.</p>
@@ -172,7 +181,7 @@
           <option value="preferred" selected>ترجیحی</option>
           <option value="optional">اختیاری</option>
         </select>
-        <div class="inspector-note">محدوده و اهمیت در فایل طرح ذخیره می‌شوند. هنوز به تولید واقعی زمین متصل نیستند.</div>
+        <div class="inspector-note">ضروری: باید برقرار باشد. ترجیحی: برای امتیازدهی استفاده می‌شود. اختیاری: در جست‌وجو نادیده گرفته می‌شود.</div>
         <div class="inspector-actions">
           <button class="button button-danger" id="delete-feature" type="button">حذف مکان</button>
           <button class="button button-outline full-width" id="duplicate-feature" type="button">کپی نشانگر</button>
