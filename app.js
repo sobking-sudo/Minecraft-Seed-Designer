@@ -541,7 +541,35 @@ import { SeedSearchEngine } from "./seed-engine.js";
     const spawn = document.createElement("p");
     spawn.className = "engine-result-spawn";
     if (Array.isArray(result.spawn)) {
-      spawn.textContent = "محدوده اسپاون: X " + digits(result.spawn[0]) + " ، Z " + digits(result.spawn[1]);
+      const sx = Number(result.spawn[0]);
+      const sz = Number(result.spawn[1]);
+      spawn.textContent = "اسپاون جهان: X " + digits(sx) + " ، Z " + digits(sz);
+      const spawnActions = document.createElement("span");
+      spawnActions.className = "engine-result-actions";
+      const copySpawn = document.createElement("button");
+      copySpawn.type = "button";
+      copySpawn.className = "button button-outline engine-copy";
+      copySpawn.textContent = "کپی مختصات اسپاون";
+      copySpawn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(String(sx) + " " + String(sz));
+          copySpawn.textContent = "کپی شد";
+          setTimeout(() => { copySpawn.textContent = "کپی مختصات اسپاون"; }, 1200);
+        } catch { copySpawn.textContent = "کپی نشد"; }
+      });
+      const tpSpawn = document.createElement("button");
+      tpSpawn.type = "button";
+      tpSpawn.className = "button button-outline engine-copy";
+      tpSpawn.textContent = "تلپورت به اسپاون";
+      tpSpawn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText("/execute in minecraft:overworld run tp @s " + sx + " ~ " + sz);
+          tpSpawn.textContent = "کپی شد";
+          setTimeout(() => { tpSpawn.textContent = "تلپورت به اسپاون"; }, 1200);
+        } catch { tpSpawn.textContent = "کپی نشد"; }
+      });
+      spawnActions.append(copySpawn, tpSpawn);
+      spawn.appendChild(spawnActions);
     } else {
       spawn.textContent = "مختصات اسپاون در پاسخ موتور موجود نیست.";
     }
@@ -552,42 +580,80 @@ import { SeedSearchEngine } from "./seed-engine.js";
     (result.items || []).forEach((item) => {
       const row = document.createElement("li");
       row.className = "engine-result-location";
-      const label = item.kind === "biome"
-        ? (item.biome || item.label || "زیست‌بوم").replace(/^minecraft:/, "")
-        : (item.label || item.id || "ساختار").replace(/^minecraft:/, "");
-      const x = Math.round(Number(item.x) || 0);
-      const z = Math.round(Number(item.z) || 0);
+      const isBiome = item.kind === "biome";
+      const rawLabel = isBiome
+        ? (item.biome || item.label || "زیست‌بوم")
+        : (item.label || item.id || "ساختار");
+      const label = String(rawLabel).replace(/^minecraft:/, "").replaceAll("_", " ");
+      // Keep the engine's exact block coordinates; rounding can move a marker to a neighbouring block.
+      const x = Number(item.x);
+      const z = Number(item.z);
+      const validCoords = Number.isFinite(x) && Number.isFinite(z);
+      const dim = ["overworld", "nether", "end"].includes(item.dim) ? item.dim : "overworld";
       const details = document.createElement("span");
-      details.textContent = label.replaceAll("_", " ") + " · X " + digits(x) + " · Z " + digits(z) +
-        (item.kind === "structure" ? " · مختصات رسمی /locate" : "");
+      details.textContent = label + (validCoords
+        ? " · X " + digits(x) + " · Z " + digits(z)
+        : " · مختصات نامعتبر") +
+        (item.kind === "structure" ? " · نقطهٔ رسمی شروع ساختار" : " · نقطهٔ نمونه‌برداری زیست‌بوم");
       row.appendChild(details);
 
-      if (item.kind === "structure") {
+      if (validCoords) {
         const actions = document.createElement("span");
         actions.className = "engine-result-actions";
+        const copyCoords = document.createElement("button");
+        copyCoords.type = "button";
+        copyCoords.className = "button button-outline engine-copy";
+        copyCoords.textContent = "کپی مختصات";
+        copyCoords.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(String(x) + " " + String(z));
+            copyCoords.textContent = "کپی شد";
+            setTimeout(() => { copyCoords.textContent = "کپی مختصات"; }, 1200);
+          } catch { copyCoords.textContent = "کپی نشد"; }
+        });
+
         const tp = document.createElement("button");
         tp.type = "button";
         tp.className = "button button-outline engine-copy";
-        tp.textContent = "کپی تلپورت";
+        tp.textContent = "کپی دستور تلپورت";
         tp.addEventListener("click", async () => {
           try {
-            await navigator.clipboard.writeText("/execute in minecraft:overworld run tp @s " + x + " ~ " + z);
+            await navigator.clipboard.writeText("/execute in minecraft:" + dim + " run tp @s " + x + " ~ " + z);
             tp.textContent = "کپی شد";
-            setTimeout(() => { tp.textContent = "کپی تلپورت"; }, 1200);
+            setTimeout(() => { tp.textContent = "کپی دستور تلپورت"; }, 1200);
           } catch { tp.textContent = "کپی نشد"; }
         });
-        const locate = document.createElement("button");
-        locate.type = "button";
-        locate.className = "button button-outline engine-copy";
-        locate.textContent = "کپی /locate";
-        locate.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText("/locate structure " + String(item.id || "minecraft:village").replace(/^minecraft:/, "minecraft:"));
-            locate.textContent = "کپی شد";
-            setTimeout(() => { locate.textContent = "کپی /locate"; }, 1200);
-          } catch { locate.textContent = "کپی نشد"; }
-        });
-        actions.append(tp, locate);
+        actions.append(copyCoords, tp);
+
+        if (isBiome) {
+          const locateBiome = document.createElement("button");
+          locateBiome.type = "button";
+          locateBiome.className = "button button-outline engine-copy";
+          locateBiome.textContent = "کپی /locate biome";
+          locateBiome.addEventListener("click", async () => {
+            try {
+              const biomeId = String(item.biome || item.label || "").split("/")[0].replace(/^minecraft:/, "");
+              await navigator.clipboard.writeText("/locate biome minecraft:" + biomeId);
+              locateBiome.textContent = "کپی شد";
+              setTimeout(() => { locateBiome.textContent = "کپی /locate biome"; }, 1200);
+            } catch { locateBiome.textContent = "کپی نشد"; }
+          });
+          actions.appendChild(locateBiome);
+        } else {
+          const locate = document.createElement("button");
+          locate.type = "button";
+          locate.className = "button button-outline engine-copy";
+          locate.textContent = "کپی /locate";
+          locate.addEventListener("click", async () => {
+            try {
+              const structureId = String(item.id || "minecraft:village");
+              await navigator.clipboard.writeText("/locate structure " + (structureId.includes(":") ? structureId : "minecraft:" + structureId));
+              locate.textContent = "کپی شد";
+              setTimeout(() => { locate.textContent = "کپی /locate"; }, 1200);
+            } catch { locate.textContent = "کپی نشد"; }
+          });
+          actions.appendChild(locate);
+        }
         row.appendChild(actions);
       }
       list.appendChild(row);
