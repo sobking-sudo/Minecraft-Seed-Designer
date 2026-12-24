@@ -533,6 +533,11 @@ import { SeedSearchEngine } from "./seed-engine.js";
     top.append(seed, copy);
     card.appendChild(top);
 
+    const versionNote = document.createElement("p");
+    versionNote.className = "engine-result-version";
+    versionNote.textContent = "نسخهٔ محاسبه: Minecraft Java 26.3 وانیلا؛ مختصات ساختار از نقطهٔ رسمی /locate گرفته شده‌اند. اگر نسخه یا مودهای worldgen دنیایت متفاوت باشد، نتیجه تضمین نمی‌شود.";
+    card.appendChild(versionNote);
+
     const spawn = document.createElement("p");
     spawn.className = "engine-result-spawn";
     if (Array.isArray(result.spawn)) {
@@ -546,10 +551,45 @@ import { SeedSearchEngine } from "./seed-engine.js";
     list.className = "engine-result-items";
     (result.items || []).forEach((item) => {
       const row = document.createElement("li");
+      row.className = "engine-result-location";
       const label = item.kind === "biome"
         ? (item.biome || item.label || "زیست‌بوم").replace(/^minecraft:/, "")
         : (item.label || item.id || "ساختار").replace(/^minecraft:/, "");
-      row.textContent = label.replaceAll("_", " ") + " · X " + digits(item.x || 0) + " · Z " + digits(item.z || 0);
+      const x = Math.round(Number(item.x) || 0);
+      const z = Math.round(Number(item.z) || 0);
+      const details = document.createElement("span");
+      details.textContent = label.replaceAll("_", " ") + " · X " + digits(x) + " · Z " + digits(z) +
+        (item.kind === "structure" ? " · مختصات رسمی /locate" : "");
+      row.appendChild(details);
+
+      if (item.kind === "structure") {
+        const actions = document.createElement("span");
+        actions.className = "engine-result-actions";
+        const tp = document.createElement("button");
+        tp.type = "button";
+        tp.className = "button button-outline engine-copy";
+        tp.textContent = "کپی تلپورت";
+        tp.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText("/execute in minecraft:overworld run tp @s " + x + " ~ " + z);
+            tp.textContent = "کپی شد";
+            setTimeout(() => { tp.textContent = "کپی تلپورت"; }, 1200);
+          } catch { tp.textContent = "کپی نشد"; }
+        });
+        const locate = document.createElement("button");
+        locate.type = "button";
+        locate.className = "button button-outline engine-copy";
+        locate.textContent = "کپی /locate";
+        locate.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText("/locate structure " + String(item.id || "minecraft:village").replace(/^minecraft:/, "minecraft:"));
+            locate.textContent = "کپی شد";
+            setTimeout(() => { locate.textContent = "کپی /locate"; }, 1200);
+          } catch { locate.textContent = "کپی نشد"; }
+        });
+        actions.append(tp, locate);
+        row.appendChild(actions);
+      }
       list.appendChild(row);
     });
     if (list.children.length) card.appendChild(list);
