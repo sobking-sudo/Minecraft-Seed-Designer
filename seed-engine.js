@@ -1,6 +1,14 @@
 import { loadFinderData } from "https://cdn.jsdelivr.net/gh/mrdarrengriffin/seedcraft@1917f9da741124dc06f651ec2f288be850ca4ed1/demo/finder-api.js";
 
 const TWO48 = 281474976710656;
+const CAVE_BIOMES = ["dripstone_caves", "lush_caves", "deep_dark"];
+
+function randomUpper() {
+  const values = new Uint32Array(2);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(values);
+  else { values[0] = Date.now() >>> 0; values[1] = Math.random() * 0x100000000 >>> 0; }
+  return { lower: Number((BigInt(values[0]) << 16n | BigInt(values[1] & 0xffff)) & ((1n << 48n) - 1n)), upper: values[1] >>> 16 };
+}
 const WORLD_CANVAS = { width: 1200, height: 760 };
 
 const STRUCTURE_TYPES = {
@@ -42,6 +50,12 @@ const BIOME_TYPES = {
     biomes: ["river", "frozen_river"],
     mode: "near",
     label: "رودخانه"
+  },
+  cave: {
+    // Seedcraft's biome evaluator supports the 3D cave-biome set (not surface-only biome tests).
+    biomes: CAVE_BIOMES,
+    mode: "near",
+    label: "زیست‌بوم غاری"
   }
 };
 
@@ -73,6 +87,7 @@ function makeQuery(features, extent, engineInfo) {
   const preferred = [];
   const unsupported = [];
   const skipped = [];
+  let needsLayout = false;
 
   const add = (feature, condition) => {
     (feature.priority === "preferred" ? preferred : required).push(condition);
@@ -95,6 +110,7 @@ function makeQuery(features, extent, engineInfo) {
         return;
       }
       add(feature, { t: "s", id, s: key, n: 1, r: radius, at: [point.x, point.z] });
+      needsLayout = true;
       return;
     }
 
@@ -118,7 +134,6 @@ function makeQuery(features, extent, engineInfo) {
 
     const name = feature.name || feature.type;
     const why = {
-      cave: "غار: زیست‌بوم زیرزمینی در این مرحله جست‌وجو نمی‌شود",
       lake: "دریاچه: شکل آبگیر با فیلتر فعلی قابل تأیید نیست",
       island: "جزیره: نیاز به بررسی شکل زمین و ساحل دارد",
       spawn: "اسپاون: فعلاً نشانگر مرجع است و محل اسپاون واقعی را محدود نمی‌کند"
@@ -141,7 +156,8 @@ function makeQuery(features, extent, engineInfo) {
     preferredCount: preferred.length,
     preferredThreshold,
     unsupported,
-    skipped
+    skipped,
+    needsLayout
   };
 }
 
@@ -250,6 +266,7 @@ export class SeedSearchEngine {
         firstUpper: firstSeed.upper,
         firstLayoutSeen: false,
         families: [],
+        randomSampling: !built.needsLayout,
         retryLower: [],
         lowerN: 256,
         upperN: 128,
@@ -276,8 +293,10 @@ export class SeedSearchEngine {
 
       this.running = true;
       this.status(
-        "موتور دقیق آماده است؛ " + built.supportedCount + " شرط پشتیبانی‌شده. " +
-        count + " هسته فعال شد. سیدهای کاندید از یک نقطه تصادفی ساخته و سپس بررسی می‌شوند." +
+        "موتور آماده است؛ " + built.supportedCount + " شرط پشتیبانی‌شده. " +
+        count + " هسته فعال شد. " + (built.needsLayout
+          ? "چیدمان‌های ساختاری غربال و سیدها سپس دقیق ارزیابی می‌شوند."
+          : "چون شرط ساختاری نداری، سیدهای ۶۴ بیتی به‌صورت تصادفی نمونه‌برداری می‌شوند؛ این روش برای شرط‌های زیست‌بومی مناسب‌تر است.") +
         (built.preferredCount ? " از " + built.preferredCount + " شرط ترجیحی، حداقل " + built.preferredThreshold + " مورد لازم است." : "") +
         (built.unsupported.length ? " " + built.unsupported.length + " نشانگر فعلاً قابل تأیید نیست." : "")
       );
@@ -329,6 +348,11 @@ export class SeedSearchEngine {
     const s = this.state;
     if (!s) return null;
     const id = s.id++;
+
+    if (s.randomSampling) {
+      const sample = randomUpper();
+      return { kind: "sample", id, L: sample.lower, u0: sample.upper, u1: sample.upper + 1 };
+    }
 
     if (s.retryLower.length) {
       const job = s.retryLower.shift();
@@ -409,6 +433,15 @@ export class SeedSearchEngine {
       }
       const factor = Math.min(4, Math.max(0.25, 180 / Math.max(1, message.ms || 1)));
       s.lowerN = Math.max(64, Math.min(1 << 20, Math.round(s.lowerN * factor)));
+    } else if (job.kind === "sample" && message.op === "upper") {
+      s.checked += Math.max(0, Math.min(job.u1, Number(message.next) || job.u0) - job.u0);
+      if (Array.isArray(message.results)) {
+        for (const result of message.results) {
+          s.found++;
+          this.callbacks.onResult?.(result, { partial: s.unsupported.length > 0, unsupported: s.unsupported, skipped: s.skipped });
+          if (s.found >= s.limit) break;
+        }
+      }
     } else if (job.kind === "upper" && message.op === "upper") {
       const family = job.family;
       const next = Math.max(job.u0, Math.min(job.u1, Number(message.next) || job.u0));
