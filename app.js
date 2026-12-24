@@ -41,13 +41,18 @@ import { SeedSearchEngine } from "./seed-engine.js";
     onStatus: (message) => { $("engine-status").textContent = message; },
     onStats: (stats) => {
       $("engine-checked").textContent = digits(stats.checked);
+      $("engine-filtered").textContent = digits(stats.filtered);
+      $("engine-layouts").textContent = digits(stats.layouts);
+      $("engine-speed").textContent = digits(stats.speed) + "/ثانیه";
       $("engine-found").textContent = digits(stats.found);
       $("engine-criteria").textContent = digits(stats.conditions);
       const notices = [];
+      if (stats.required) notices.push("ضروری: " + digits(stats.required));
+      if (stats.preferred) notices.push("ترجیحی: حداقل " + digits(stats.preferredThreshold) + " از " + digits(stats.preferred));
       if (stats.unsupported && stats.unsupported.length) notices.push("قابل بررسی نیست: " + stats.unsupported.join("، "));
-      if (stats.skipped && stats.skipped.length) notices.push("نشانگرهای اختیاری نادیده گرفته شدند: " + stats.skipped.join("، "));
-      if (!notices.length) notices.push("همه شرط‌های پشتیبانی‌شده در جست‌وجو اعمال شده‌اند.");
-      $("engine-note").textContent = notices.join(" | ") + " جست‌وجو روی نسل استاندارد Java 26.3 انجام می‌شود؛ مودهای تغییر‌دهنده‌ی نسل دنیا در این نتایج لحاظ نمی‌شوند.";
+      if (stats.skipped && stats.skipped.length) notices.push("اختیاری و نادیده‌گرفته‌شده: " + stats.skipped.join("، "));
+      if (!notices.length) notices.push("شرطی برای بررسی ثبت نشده است.");
+      $("engine-note").textContent = notices.join(" | ") + " نسل استاندارد Java 26.3 بررسی می‌شود؛ مودهای تغییر‌دهنده‌ی نسل دنیا در نتایج لحاظ نمی‌شوند.";
     },
     onResult: (result, meta) => addEngineResult(result, meta),
     onDone: (reason) => {
@@ -549,6 +554,13 @@ import { SeedSearchEngine } from "./seed-engine.js";
     });
     if (list.children.length) card.appendChild(list);
 
+    if (result.score) {
+      const score = document.createElement("p");
+      score.className = "engine-result-score";
+      score.textContent = "امتیاز مکان‌های ترجیحی: " + digits(result.score.got) + " از " + digits(result.score.of);
+      card.appendChild(score);
+    }
+
     if (meta && meta.partial) {
       const partial = document.createElement("p");
       partial.className = "engine-result-partial";
@@ -565,6 +577,9 @@ import { SeedSearchEngine } from "./seed-engine.js";
     $("engine-results").replaceChildren();
     engineResultCount = 0;
     $("engine-checked").textContent = digits(0);
+    $("engine-filtered").textContent = digits(0);
+    $("engine-layouts").textContent = digits(0);
+    $("engine-speed").textContent = digits(0) + "/ثانیه";
     $("engine-found").textContent = digits(0);
     $("engine-criteria").textContent = digits(0);
     $("engine-start").disabled = true;
@@ -572,7 +587,7 @@ import { SeedSearchEngine } from "./seed-engine.js";
     $("search-seed").disabled = true;
     $("engine-status").textContent = "در حال شروع موتور…";
     try {
-      await seedEngine.start(features.map((feature) => ({ ...feature })), worldExtent, Number($("engine-limit").value));
+      await seedEngine.start(features.map((feature) => ({ ...feature })), worldExtent, Number($("engine-limit").value), Number($("engine-threads").value));
     } catch (error) {
       $("engine-start").disabled = false;
       $("engine-stop").disabled = true;
