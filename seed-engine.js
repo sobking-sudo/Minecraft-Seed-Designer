@@ -69,9 +69,14 @@ function randomSeedParts() {
 function makeQuery(features, extent, engineInfo) {
   const availableStructures = new Set(engineInfo.structures || []);
   const availableBiomes = new Set(engineInfo.biomes || []);
-  const conditions = [];
+  const required = [];
+  const preferred = [];
   const unsupported = [];
   const skipped = [];
+
+  const add = (feature, condition) => {
+    (feature.priority === "preferred" ? preferred : required).push(condition);
+  };
 
   features.forEach((feature, index) => {
     if (feature.priority === "optional") {
@@ -89,7 +94,7 @@ function makeQuery(features, extent, engineInfo) {
         unsupported.push((feature.name || feature.type) + " (ساختار در داده نسخه پیدا نشد)");
         return;
       }
-      conditions.push({ t: "s", id, s: key, n: 1, r: radius, at: [point.x, point.z] });
+      add(feature, { t: "s", id, s: key, n: 1, r: radius, at: [point.x, point.z] });
       return;
     }
 
@@ -103,10 +108,10 @@ function makeQuery(features, extent, engineInfo) {
         return;
       }
       if (biomeRule.mode === "near") {
-        conditions.push({ t: "b", id, b: biomes, m: "near", r: radius, at: [point.x, point.z] });
+        add(feature, { t: "b", id, b: biomes, m: "near", r: radius, at: [point.x, point.z] });
       } else {
         const area = Math.max(biomeRule.minimumArea, Math.round(Math.PI * radius * radius * biomeRule.fraction));
-        conditions.push({ t: "b", id, b: biomes, m: "area", r: Math.min(2048, radius), a: area, at: [point.x, point.z] });
+        add(feature, { t: "b", id, b: biomes, m: "area", r: Math.min(2048, radius), a: area, at: [point.x, point.z] });
       }
       return;
     }
@@ -121,9 +126,20 @@ function makeQuery(features, extent, engineInfo) {
     unsupported.push(name + " (" + why + ")");
   });
 
+  // "Required" markers must all match. "Preferred" markers become a score group:
+  // at least 60% of them must match, so the search can return useful near-matches too.
+  const conditions = [...required];
+  const preferredThreshold = preferred.length ? Math.max(1, Math.ceil(preferred.length * 0.6)) : 0;
+  if (preferred.length) {
+    conditions.push({ t: "k", id: "preferred", k: preferredThreshold, c: preferred });
+  }
+
   return {
     query: conditions.length ? { t: "all", c: conditions } : null,
-    supportedCount: conditions.length,
+    supportedCount: required.length + preferred.length,
+    requiredCount: required.length,
+    preferredCount: preferred.length,
+    preferredThreshold,
     unsupported,
     skipped
   };
@@ -142,14 +158,15 @@ function localiseProgress(message) {
 export class SeedSearchEngine {
   constructor(callbacks = {}) {
     this.callbacks = callbacks;
-    this.worker = null;
+    this.workers = [];
+    this.slots = [];
     this.running = false;
     this.stopped = false;
     this.finished = false;
+    this.active = false;
     this.timer = null;
     this.state = null;
-    this.active = false;
-    this.pendingWaitReject = null;
+    this.pendingWaitRejects = new Set();
   }
 
   status(message) {
@@ -158,23 +175,38 @@ export class SeedSearchEngine {
 
   stats() {
     if (!this.state) return;
+    const s = this.state;
+    const now = performance.now();
+    const elapsed = Math.max(1, now - s.lastStatsAt);
+    const speed = Math.max(0, Math.round((s.checked - s.lastStatsChecked) * 1000 / elapsed));
+    s.lastStatsAt = now;
+    s.lastStatsChecked = s.checked;
     this.callbacks.onStats?.({
-      checked: this.state.checked,
-      found: this.state.found,
-      conditions: this.state.conditions,
-      unsupported: this.state.unsupported
+      checked: s.checked,
+      filtered: s.filteredSeeds,
+      layouts: s.layoutsScanned,
+      found: s.found,
+      conditions: s.conditions,
+      required: s.required,
+      preferred: s.preferred,
+      preferredThreshold: s.preferredThreshold,
+      unsupported: s.unsupported,
+      skipped: s.skipped,
+      speed,
+      threads: this.slots.length
     });
   }
 
-  async start(features, extent, limit = 5) {
+  async start(features, extent, limit = 5, threadCount = 2) {
     this.stop(false);
     this.stopped = false;
     this.finished = false;
     this.running = false;
-    this.state = null;
     this.active = true;
+    this.state = null;
 
     const firstSeed = randomSeedParts();
+    const count = Math.max(1, Math.min(3, Math.round(Number(threadCount) || 2)));
     this.status("در حال آماده‌سازی موتور دقیق Java 26.3…");
 
     try {
@@ -191,21 +223,27 @@ export class SeedSearchEngine {
         throw new Error("داده رسمی دریافت‌شده متعلق به نسخه 26.3 نیست.");
       }
 
-      this.status("داده‌های بازی آماده شد؛ در حال راه‌اندازی موتور جست‌وجو…");
-      const worker = new Worker(new URL("./engine/seedfinder.worker.js", import.meta.url), { type: "module" });
-      this.worker = worker;
+      this.status("داده‌ها آماده شد؛ در حال راه‌اندازی " + count + " هسته جست‌وجو…");
+      this.workers = Array.from({ length: count }, () =>
+        new Worker(new URL("./engine/seedfinder.worker.js", import.meta.url), { type: "module" })
+      );
 
-      const ready = await this.waitFor(worker, "ready", { op: "init", pack: data.pack });
+      const ready = await Promise.all(this.workers.map(worker =>
+        this.waitFor(worker, "ready", { op: "init", pack: data.pack })
+      ));
       if (this.stopped) return;
 
-      const built = makeQuery(features, extent, ready.info || {});
+      const built = makeQuery(features, extent, ready[0]?.info || {});
       if (!built.query) {
         throw new Error("هیچ نشانگر قابل جست‌وجویی وجود ندارد. روستا، کوه، جنگل، رودخانه، بیابان، اقیانوس، استرانگ‌هولد یا پورتال خراب را روی نقشه بگذار.");
       }
 
-      await this.waitFor(worker, "query", { op: "query", q: built.query });
+      await Promise.all(this.workers.map(worker =>
+        this.waitFor(worker, "query", { op: "query", q: built.query })
+      ));
       if (this.stopped) return;
 
+      this.slots = this.workers.map(worker => ({ worker, busy: false, job: null }));
       this.state = {
         cursor: firstSeed.lower,
         firstLower: firstSeed.lower,
@@ -216,19 +254,31 @@ export class SeedSearchEngine {
         lowerN: 256,
         upperN: 128,
         checked: 0,
+        filteredSeeds: 0,
+        layoutsScanned: 0,
         found: 0,
         limit: Math.max(1, Math.min(20, Number(limit) || 5)),
         id: 1,
-        busy: false,
         conditions: built.supportedCount,
+        required: built.requiredCount,
+        preferred: built.preferredCount,
+        preferredThreshold: built.preferredThreshold,
         unsupported: built.unsupported,
-        skipped: built.skipped
+        skipped: built.skipped,
+        lastStatsAt: performance.now(),
+        lastStatsChecked: 0
       };
+
+      this.slots.forEach(slot => {
+        slot.worker.onmessage = event => this.onWorkerMessage(slot, event.data);
+        slot.worker.onerror = event => this.fail(new Error(event.message || "خطای worker"));
+      });
+
       this.running = true;
-      this.worker.onmessage = event => this.onWorkerMessage(event.data);
-      this.worker.onerror = event => this.fail(new Error(event.message || "خطای worker"));
       this.status(
-        "موتور دقیق آماده است. " + built.supportedCount + " شرط قابل بررسی است." +
+        "موتور دقیق آماده است؛ " + built.supportedCount + " شرط پشتیبانی‌شده. " +
+        count + " هسته فعال شد. سیدهای کاندید از یک نقطه تصادفی ساخته و سپس بررسی می‌شوند." +
+        (built.preferredCount ? " از " + built.preferredCount + " شرط ترجیحی، حداقل " + built.preferredThreshold + " مورد لازم است." : "") +
         (built.unsupported.length ? " " + built.unsupported.length + " نشانگر فعلاً قابل تأیید نیست." : "")
       );
       this.stats();
@@ -246,13 +296,17 @@ export class SeedSearchEngine {
         clearTimeout(timeout);
         worker.onmessage = null;
         worker.onerror = null;
-        this.pendingWaitReject = null;
+        this.pendingWaitRejects.delete(cancel);
+      };
+      const cancel = error => {
+        clean();
+        reject(error);
       };
       timeout = setTimeout(() => {
         clean();
         reject(new Error("زمان پاسخ موتور تمام شد. اتصال اینترنت و بارگذاری صفحه را بررسی کن."));
       }, 120000);
-      this.pendingWaitReject = error => { clean(); reject(error); };
+      this.pendingWaitRejects.add(cancel);
       worker.onmessage = event => {
         const data = event.data || {};
         if (data.op === "error") {
@@ -271,65 +325,87 @@ export class SeedSearchEngine {
     });
   }
 
+  nextJob() {
+    const s = this.state;
+    if (!s) return null;
+    const id = s.id++;
+
+    if (s.retryLower.length) {
+      const job = s.retryLower.shift();
+      return { kind: "lower", id, ...job };
+    }
+
+    const family = s.families.find(item => item.retry.length || item.nextU < 65536);
+    if (family) {
+      const [u0, u1] = family.retry.length
+        ? family.retry.shift()
+        : [family.nextU, Math.min(65536, family.nextU + s.upperN)];
+      if (u1 > family.nextU) family.nextU = u1;
+      family.pending++;
+      return { kind: "upper", id, family, L: family.L, u0, u1 };
+    }
+
+    // Keep a small queue of promising structure layouts while ensuring idle workers have work.
+    if (s.families.length > 4 * this.slots.length) return null;
+    const L = s.cursor;
+    const n = s.lowerN;
+    s.cursor = (s.cursor + n) % TWO48;
+    return { kind: "lower", id, L, n };
+  }
+
   schedule() {
-    if (!this.running || !this.worker || !this.state || this.state.busy) return;
+    if (!this.running || !this.state) return;
     if (this.state.found >= this.state.limit) {
       this.finish("limit");
       return;
     }
 
-    const s = this.state;
-    const id = s.id++;
-    s.busy = true;
+    for (const slot of this.slots) {
+      if (slot.busy) continue;
+      const job = this.nextJob();
+      if (!job) continue;
+      slot.busy = true;
+      slot.job = job;
 
-    if (s.retryLower.length) {
-      const job = s.retryLower.shift();
-      s.currentJob = { kind: "lower", id, ...job };
-      this.worker.postMessage({ op: "lower", id, L: job.L, n: job.n, budget: 350 });
-      return;
+      if (job.kind === "lower") {
+        slot.worker.postMessage({ op: "lower", id: job.id, L: job.L, n: job.n, budget: 350 });
+      } else {
+        slot.worker.postMessage({ op: "upper", id: job.id, L: job.L, u0: job.u0, u1: job.u1, budget: 350 });
+      }
     }
-
-    const family = s.families[0];
-    if (family) {
-      const u0 = family.nextU;
-      const u1 = Math.min(65536, u0 + s.upperN);
-      s.currentJob = { kind: "upper", id, family, u0, u1 };
-      this.worker.postMessage({ op: "upper", id, L: family.L, u0, u1, budget: 350 });
-      return;
-    }
-
-    const L = s.cursor;
-    const n = s.lowerN;
-    s.cursor = (s.cursor + n) % TWO48;
-    s.currentJob = { kind: "lower", id, L, n };
-    this.worker.postMessage({ op: "lower", id, L, n, budget: 350 });
   }
 
-  onWorkerMessage(message) {
+  onWorkerMessage(slot, message) {
     if (!this.running || !this.state) return;
     const s = this.state;
-    const job = s.currentJob;
+    const job = slot.job;
     if (message?.op === "error") {
       this.fail(new Error(String(message.error || "خطای موتور").split("\n")[0]));
       return;
     }
     if (!job || message.id !== job.id) return;
-    s.busy = false;
-    s.currentJob = null;
+    slot.busy = false;
+    slot.job = null;
 
     if (job.kind === "lower" && message.op === "lower") {
       const survivors = Array.isArray(message.survivors) ? message.survivors : [];
-      s.checked += Math.max(0, message.scanned - survivors.length) * 65536;
+      const scanned = Math.max(0, Number(message.scanned) || 0);
+      s.layoutsScanned += scanned;
+      // Structure placement is determined by the lower 48 bits. A rejected layout rules out all 65,536 upper-bit variants;
+      // count these separately from seeds actually evaluated by Searcher.evalSeed.
+      s.filteredSeeds += Math.max(0, scanned - survivors.length) * 65536;
+
       for (const L of survivors) {
         let startU = 0;
         if (!s.firstLayoutSeen && L === s.firstLower) {
           startU = s.firstUpper;
           s.firstLayoutSeen = true;
         }
-        s.families.push({ L, nextU: startU });
+        s.families.push({ L, nextU: startU, retry: [], pending: 0 });
       }
-      if (message.scanned < job.n) {
-        s.retryLower.unshift({ L: (job.L + message.scanned) % TWO48, n: job.n - message.scanned });
+
+      if (scanned < job.n) {
+        s.retryLower.unshift({ L: (job.L + scanned) % TWO48, n: job.n - scanned });
       }
       const factor = Math.min(4, Math.max(0.25, 180 / Math.max(1, message.ms || 1)));
       s.lowerN = Math.max(64, Math.min(1 << 20, Math.round(s.lowerN * factor)));
@@ -337,7 +413,9 @@ export class SeedSearchEngine {
       const family = job.family;
       const next = Math.max(job.u0, Math.min(job.u1, Number(message.next) || job.u0));
       s.checked += next - job.u0;
-      family.nextU = next;
+      family.pending = Math.max(0, family.pending - 1);
+      if (next < job.u1) family.retry.unshift([next, job.u1]);
+
       const factor = Math.min(4, Math.max(0.25, 180 / Math.max(1, message.ms || 1)));
       s.upperN = Math.max(8, Math.min(65536, Math.round(s.upperN * factor)));
 
@@ -352,7 +430,10 @@ export class SeedSearchEngine {
           if (s.found >= s.limit) break;
         }
       }
-      if (family.nextU >= 65536) s.families.shift();
+
+      if (family.nextU >= 65536 && family.pending === 0 && !family.retry.length) {
+        s.families = s.families.filter(item => item !== family);
+      }
     } else {
       this.fail(new Error("پاسخ موتور با نوع کار درخواستی هماهنگ نبود."));
       return;
@@ -363,17 +444,21 @@ export class SeedSearchEngine {
   }
 
   stop(notify = true) {
-    const wasActive = this.active || this.running || Boolean(this.worker) || Boolean(this.state);
+    const wasActive = this.active || this.running || this.workers.length > 0 || Boolean(this.state);
     this.stopped = true;
     this.running = false;
     this.active = false;
     clearInterval(this.timer);
     this.timer = null;
-    if (this.pendingWaitReject) this.pendingWaitReject(new Error("جست‌وجو توسط کاربر متوقف شد."));
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
+
+    for (const cancel of [...this.pendingWaitRejects]) {
+      cancel(new Error("جست‌وجو توسط کاربر متوقف شد."));
     }
+
+    for (const worker of this.workers) worker.terminate();
+    this.workers = [];
+    this.slots = [];
+
     if (notify && wasActive && !this.finished) {
       this.finished = true;
       this.callbacks.onDone?.("stopped");
@@ -387,10 +472,9 @@ export class SeedSearchEngine {
     this.active = false;
     clearInterval(this.timer);
     this.timer = null;
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
+    for (const worker of this.workers) worker.terminate();
+    this.workers = [];
+    this.slots = [];
     this.callbacks.onDone?.(reason);
   }
 
