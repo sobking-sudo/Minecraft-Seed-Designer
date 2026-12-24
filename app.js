@@ -564,7 +564,7 @@ import { SeedSearchEngine } from "./seed-engine.js";
     if (meta && meta.partial) {
       const partial = document.createElement("p");
       partial.className = "engine-result-partial";
-      partial.textContent = "تطبیق جزئی: برخی نشانگرهای نقشه هنوز توسط موتور بررسی نمی‌شوند.";
+      partial.textContent = "این نتیجه کامل نیست؛ این نشانگرها بررسی نشده‌اند: " + (meta.unsupported || []).join("، ") + (meta.skipped?.length ? " | نشانگرهای اختیاری نادیده گرفته شدند: " + meta.skipped.join("، ") : "");
       card.appendChild(partial);
     }
     $("engine-results").prepend(card);
