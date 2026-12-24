@@ -313,7 +313,7 @@ import { SeedSearchEngine } from "./seed-engine.js";
     $("coordinate-z").textContent = digits(coords.z);
     $("feature-radius").value = feature.radius || 500;
     $("radius-value").textContent = digits(feature.radius || 500);
-    $("feature-priority").value = feature.priority || "preferred";
+    $("feature-priority").value = feature.priority || "required";
   }
 
   function addFeature(point) {
@@ -325,7 +325,7 @@ import { SeedSearchEngine } from "./seed-engine.js";
       y: point.y,
       name: types[type].label,
       radius: 500,
-      priority: "preferred"
+      priority: "required"
     };
     features.push(feature);
     selectedId = feature.id;
@@ -368,7 +368,7 @@ import { SeedSearchEngine } from "./seed-engine.js";
           x: coords.x,
           z: coords.z,
           radiusBlocks: Number(feature.radius) || 500,
-          priority: feature.priority || "preferred"
+          priority: feature.priority || "required"
         };
       }),
       generationEngine: {
@@ -705,6 +705,13 @@ import { SeedSearchEngine } from "./seed-engine.js";
   $("search-seed").addEventListener("click", () => {
     save();
     startEngineSearch();
+  });
+  $("engine-require-all").addEventListener("click", () => {
+    if (!features.length) { notify("هنوز نشانگری روی نقشه نیست"); return; }
+    features.forEach(feature => { feature.priority = "required"; });
+    save();
+    render();
+    notify("همه نشانگرها ضروری شدند؛ همه باید در سید وجود داشته باشند.");
   });
   $("engine-start").addEventListener("click", startEngineSearch);
   $("engine-stop").addEventListener("click", () => seedEngine.stop());
