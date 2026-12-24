@@ -115,11 +115,14 @@ function makeQuery(features, extent, engineInfo) {
         unsupported.push((feature.name || feature.type) + " (زیست‌بوم در نسخه پیدا نشد)");
         return;
       }
+      // Require the exact marker coordinate to be in the requested biome.
+      // Then verify a surrounding area/nearby sample as a second independent condition.
+      add(feature, { t: "b", id: id + "a", b: biomes, m: "at", at: [point.x, point.z] });
       if (biomeRule.mode === "near") {
-        add(feature, { t: "b", id, b: biomes, m: "near", r: radius, at: [point.x, point.z] });
+        add(feature, { t: "b", id: id + "n", b: biomes, m: "near", r: radius, at: [point.x, point.z] });
       } else {
         const area = Math.max(biomeRule.minimumArea, Math.round(Math.PI * radius * radius * biomeRule.fraction));
-        add(feature, { t: "b", id, b: biomes, m: "area", r: Math.min(2048, radius), a: area, at: [point.x, point.z] });
+        add(feature, { t: "b", id: id + "r", b: biomes, m: "area", r: Math.min(2048, radius), a: area, at: [point.x, point.z] });
       }
       return;
     }
