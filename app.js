@@ -1,3 +1,5 @@
+import { SeedSearchEngine } from "./seed-engine.js";
+
 (() => {
   "use strict";
 
@@ -33,6 +35,30 @@
   let dragMoved = false;
   let pointerStart = null;
   let toastTimer = null;
+  let engineResultCount = 0;
+
+  const seedEngine = new SeedSearchEngine({
+    onStatus: (message) => { $("engine-status").textContent = message; },
+    onStats: (stats) => {
+      $("engine-checked").textContent = digits(stats.checked);
+      $("engine-found").textContent = digits(stats.found);
+      $("engine-criteria").textContent = digits(stats.conditions);
+      const notices = [];
+      if (stats.unsupported && stats.unsupported.length) notices.push("قابل بررسی نیست: " + stats.unsupported.join("، "));
+      if (stats.skipped && stats.skipped.length) notices.push("نشانگرهای اختیاری نادیده گرفته شدند: " + stats.skipped.join("، "));
+      if (!notices.length) notices.push("همه شرط‌های پشتیبانی‌شده در جست‌وجو اعمال شده‌اند.");
+      $("engine-note").textContent = notices.join(" | ") + " جست‌وجو روی نسل استاندارد Java 26.3 انجام می‌شود؛ مودهای تغییر‌دهنده‌ی نسل دنیا در این نتایج لحاظ نمی‌شوند.";
+    },
+    onResult: (result, meta) => addEngineResult(result, meta),
+    onDone: (reason) => {
+      $("engine-start").disabled = false;
+      $("engine-stop").disabled = true;
+      if (reason === "limit") $("engine-status").textContent = "به تعداد نتیجه‌ی انتخاب‌شده رسیدیم. می‌توانی جست‌وجوی تازه‌ای شروع کنی.";
+      else if (reason === "stopped") $("engine-status").textContent = "جست‌وجو متوقف شد. نتیجه‌های پیدا شده باقی مانده‌اند.";
+      else if (reason === "error") $("engine-status").textContent = "جست‌وجو به‌دلیل خطا متوقف شد.";
+    },
+    onError: (message) => { $("engine-status").textContent = "خطا: " + message; }
+  });
 
   function makeId() {
     return "loc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
@@ -475,10 +501,89 @@
     exportBlueprint();
     notify("فایل JSON طرح دانلود شد");
   });
+  function addEngineResult(result, meta) {
+    engineResultCount++;
+    const card = document.createElement("article");
+    card.className = "engine-result-card";
+
+    const top = document.createElement("div");
+    top.className = "engine-result-top";
+    const seed = document.createElement("code");
+    seed.className = "engine-seed-value";
+    seed.textContent = String(result.seed);
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "button button-outline engine-copy";
+    copy.textContent = "کپی سید";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(String(result.seed));
+        copy.textContent = "کپی شد";
+        setTimeout(() => { copy.textContent = "کپی سید"; }, 1200);
+      } catch {
+        copy.textContent = "کپی نشد";
+      }
+    });
+    top.append(seed, copy);
+    card.appendChild(top);
+
+    const spawn = document.createElement("p");
+    spawn.className = "engine-result-spawn";
+    if (Array.isArray(result.spawn)) {
+      spawn.textContent = "محدوده اسپاون: X " + digits(result.spawn[0]) + " ، Z " + digits(result.spawn[1]);
+    } else {
+      spawn.textContent = "مختصات اسپاون در پاسخ موتور موجود نیست.";
+    }
+    card.appendChild(spawn);
+
+    const list = document.createElement("ul");
+    list.className = "engine-result-items";
+    (result.items || []).forEach((item) => {
+      const row = document.createElement("li");
+      const label = item.kind === "biome"
+        ? (item.biome || item.label || "زیست‌بوم").replace(/^minecraft:/, "")
+        : (item.label || item.id || "ساختار").replace(/^minecraft:/, "");
+      row.textContent = label.replaceAll("_", " ") + " · X " + digits(item.x || 0) + " · Z " + digits(item.z || 0);
+      list.appendChild(row);
+    });
+    if (list.children.length) card.appendChild(list);
+
+    if (meta && meta.partial) {
+      const partial = document.createElement("p");
+      partial.className = "engine-result-partial";
+      partial.textContent = "تطبیق جزئی: برخی نشانگرهای نقشه هنوز توسط موتور بررسی نمی‌شوند.";
+      card.appendChild(partial);
+    }
+    $("engine-results").prepend(card);
+    $("engine-found").textContent = digits(engineResultCount);
+  }
+
+  async function startEngineSearch() {
+    $("engine-panel").classList.remove("hidden");
+    $("engine-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    $("engine-results").replaceChildren();
+    engineResultCount = 0;
+    $("engine-checked").textContent = digits(0);
+    $("engine-found").textContent = digits(0);
+    $("engine-criteria").textContent = digits(0);
+    $("engine-start").disabled = true;
+    $("engine-stop").disabled = false;
+    $("engine-status").textContent = "در حال شروع موتور…";
+    try {
+      await seedEngine.start(features.map((feature) => ({ ...feature })), worldExtent, Number($("engine-limit").value));
+    } catch (error) {
+      $("engine-start").disabled = false;
+      $("engine-stop").disabled = true;
+      $("engine-status").textContent = "خطا: " + (error?.message || String(error));
+    }
+  }
+
   $("search-seed").addEventListener("click", () => {
-    const blueprint = exportBlueprint();
-    openModal("طرح شامل " + digits(blueprint.locations.length) + " مکان ذخیره شد. برای پیدا کردن سید منطبق، باید موتور نسل واقعی Java 26.3 به برنامه متصل شود.");
+    save();
+    startEngineSearch();
   });
+  $("engine-start").addEventListener("click", startEngineSearch);
+  $("engine-stop").addEventListener("click", () => seedEngine.stop());
   $("modal-close").addEventListener("click", () => $("info-modal").classList.add("hidden"));
   $("modal-confirm").addEventListener("click", () => $("info-modal").classList.add("hidden"));
   $("info-modal").addEventListener("click", (event) => {
