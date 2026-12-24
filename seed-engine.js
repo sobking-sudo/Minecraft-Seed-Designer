@@ -18,29 +18,25 @@ const STRUCTURE_TYPES = {
 const BIOME_TYPES = {
   mountain: {
     biomes: ["jagged_peaks", "frozen_peaks", "stony_peaks", "windswept_hills", "windswept_gravelly_hills", "meadow", "grove", "snowy_slopes"],
-    fraction: 0.025,
-    minimumArea: 2048,
+    fraction: 0.08,
     mode: "area",
     label: "منطقه کوهستانی"
   },
   forest: {
     biomes: ["forest", "birch_forest", "old_growth_birch_forest", "dark_forest", "taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga", "flower_forest", "dappled_forest"],
-    fraction: 0.04,
-    minimumArea: 3072,
+    fraction: 0.15,
     mode: "area",
     label: "منطقه جنگلی"
   },
   desert: {
     biomes: ["desert", "badlands", "eroded_badlands", "wooded_badlands"],
-    fraction: 0.025,
-    minimumArea: 2048,
+    fraction: 0.12,
     mode: "area",
     label: "منطقه بیابانی"
   },
   ocean: {
     biomes: ["ocean", "deep_ocean", "cold_ocean", "deep_cold_ocean", "lukewarm_ocean", "deep_lukewarm_ocean", "warm_ocean", "frozen_ocean", "deep_frozen_ocean"],
-    fraction: 0.08,
-    minimumArea: 8192,
+    fraction: 0.35,
     mode: "area",
     label: "اقیانوس"
   },
@@ -80,9 +76,25 @@ function makeQuery(features, extent, engineInfo) {
   const unsupported = [];
   const skipped = [];
   let needsLayout = false;
+  // Upstream Searcher.normalise() accepts at most 24 query nodes, including root/group nodes.
+  let queryNodeCount = 1;
 
-  const add = (feature, condition) => {
-    (feature.priority === "preferred" ? preferred : required).push(condition);
+  const addConditions = (feature, id, conditions) => {
+    const isPreferred = feature.priority === "preferred";
+    const needsFeatureGroup = isPreferred && conditions.length > 1;
+    const needsPreferredGroup = isPreferred && preferred.length === 0;
+    const cost = conditions.length + (needsFeatureGroup ? 1 : 0) + (needsPreferredGroup ? 1 : 0);
+    if (queryNodeCount + cost > 24) {
+      unsupported.push((feature.name || feature.type) + " (محدودیت تعداد شرط‌های موتور؛ این نشانگر بررسی نشد)");
+      return false;
+    }
+    queryNodeCount += cost;
+    if (isPreferred) {
+      preferred.push(needsFeatureGroup ? { t: "all", id: id + "g", c: conditions } : conditions[0]);
+    } else {
+      required.push(...conditions);
+    }
+    return true;
   };
 
   features.forEach((feature, index) => {
@@ -101,8 +113,9 @@ function makeQuery(features, extent, engineInfo) {
         unsupported.push((feature.name || feature.type) + " (ساختار در داده نسخه پیدا نشد)");
         return;
       }
-      add(feature, { t: "s", id, s: key, n: 1, r: radius, at: [point.x, point.z] });
-      needsLayout = true;
+      if (addConditions(feature, id, [{ t: "s", id, s: key, n: 1, r: radius, at: [point.x, point.z] }])) {
+        needsLayout = true;
+      }
       return;
     }
 
@@ -115,15 +128,22 @@ function makeQuery(features, extent, engineInfo) {
         unsupported.push((feature.name || feature.type) + " (زیست‌بوم در نسخه پیدا نشد)");
         return;
       }
-      // Require the exact marker coordinate to be in the requested biome.
-      // Then verify a surrounding area/nearby sample as a second independent condition.
-      add(feature, { t: "b", id: id + "a", b: biomes, m: "at", at: [point.x, point.z] });
+
+      // Every biome marker is one logical condition: the anchor must match AND a meaningful share
+      // of the surrounding circle must match. Preferred markers are grouped so they cannot earn
+      // a partial score by satisfying only the anchor or only the area.
+      const conditions = [
+        { t: "b", id: id + "a", b: biomes, m: "at", at: [point.x, point.z] }
+      ];
       if (biomeRule.mode === "near") {
-        add(feature, { t: "b", id: id + "n", b: biomes, m: "near", r: radius, at: [point.x, point.z] });
+        conditions.push({ t: "b", id: id + "n", b: biomes, m: "near", r: radius, at: [point.x, point.z] });
       } else {
-        const area = Math.max(biomeRule.minimumArea, Math.round(Math.PI * radius * radius * biomeRule.fraction));
-        add(feature, { t: "b", id: id + "r", b: biomes, m: "area", r: Math.min(2048, radius), a: area, at: [point.x, point.z] });
+        const step = 16 * Math.max(1, Math.ceil(radius / 256));
+        const minimumArea = step * step * 4;
+        const area = Math.min(4000000, Math.max(minimumArea, Math.round(Math.PI * radius * radius * biomeRule.fraction)));
+        conditions.push({ t: "b", id: id + "r", b: biomes, m: "area", r: Math.min(2048, radius), a: area, at: [point.x, point.z] });
       }
+      addConditions(feature, id, conditions);
       return;
     }
 
@@ -137,8 +157,8 @@ function makeQuery(features, extent, engineInfo) {
     unsupported.push(name + " (" + why + ")");
   });
 
-  // "Required" markers must all match. "Preferred" markers become a score group:
-  // at least 60% of them must match, so the search can return useful near-matches too.
+  // "Required" markers must all match. Each preferred marker is one grouped condition,
+  // and at least 60% of preferred markers must match in full.
   const conditions = [...required];
   const preferredThreshold = preferred.length ? Math.max(1, Math.ceil(preferred.length * 0.6)) : 0;
   if (preferred.length) {
