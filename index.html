@@ -7,7 +7,7 @@
   <meta name="description" content="طراح نقشه و آماده‌ساز جست‌وجوی سید برای Minecraft Java">
   <title>Minecraft Seed Designer</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -67,7 +67,7 @@
         <div class="top-actions">
           <button class="button button-quiet" id="clear-map" type="button">پاک‌کردن نقشه</button>
           <button class="button button-outline" id="export-json" type="button"><span>⇩</span> خروجی طرح</button>
-          <button class="button button-primary" id="search-seed" type="button"><span>✦</span> آماده‌سازی جست‌وجوی سید</button>
+          <button class="button button-primary" id="search-seed" type="button"><span>✦</span> پیدا کردن سید واقعی</button>
         </div>
       </header>
 
@@ -110,6 +110,36 @@
         </div>
         <div class="summary-list" id="summary-list">
           <div class="empty-summary">هنوز مکانی اضافه نشده است. از ابزارهای سمت راست استفاده کن.</div>
+        </div>
+      </section>
+
+      <section class="engine-panel hidden" id="engine-panel">
+        <div class="engine-heading">
+          <div>
+            <div class="eyebrow">JAVA 26.3 · EXACT SEED SEARCH</div>
+            <h2>موتور جست‌وجوی سید</h2>
+          </div>
+          <div class="engine-actions">
+            <label class="engine-limit-label" for="engine-limit">تعداد نتیجه</label>
+            <select id="engine-limit" class="select-control engine-limit">
+              <option value="3">۳</option>
+              <option value="5" selected>۵</option>
+              <option value="10">۱۰</option>
+              <option value="20">۲۰</option>
+            </select>
+            <button class="button button-outline" id="engine-start" type="button">شروع دوباره</button>
+            <button class="button button-danger" id="engine-stop" type="button" disabled>توقف</button>
+          </div>
+        </div>
+        <p class="engine-status" id="engine-status" role="status" aria-live="polite">در انتظار شروع جست‌وجو…</p>
+        <div class="engine-metrics">
+          <div><strong id="engine-checked">۰</strong><span>سید بررسی‌شده</span></div>
+          <div><strong id="engine-found">۰</strong><span>نتیجه پیدا شده</span></div>
+          <div><strong id="engine-criteria">۰</strong><span>شرط قابل بررسی</span></div>
+        </div>
+        <p class="engine-note" id="engine-note">برای شروع، نشانگرهای نقشه را قرار بده. بار اول اطلاعات رسمی نسل دنیای Minecraft 26.3 از اینترنت دریافت و در مرورگر ذخیره می‌شود.</p>
+        <div class="engine-results" id="engine-results">
+          <div class="empty-summary">نتیجه‌های پیدا شده اینجا نمایش داده می‌شوند.</div>
         </div>
       </section>
     </main>
