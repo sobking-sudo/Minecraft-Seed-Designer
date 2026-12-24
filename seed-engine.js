@@ -148,6 +148,8 @@ export class SeedSearchEngine {
     this.finished = false;
     this.timer = null;
     this.state = null;
+    this.active = false;
+    this.pendingWaitReject = null;
   }
 
   status(message) {
@@ -170,6 +172,7 @@ export class SeedSearchEngine {
     this.finished = false;
     this.running = false;
     this.state = null;
+    this.active = true;
 
     const firstSeed = randomSeedParts();
     this.status("در حال آماده‌سازی موتور دقیق Java 26.3…");
@@ -243,11 +246,13 @@ export class SeedSearchEngine {
         clearTimeout(timeout);
         worker.onmessage = null;
         worker.onerror = null;
+        this.pendingWaitReject = null;
       };
       timeout = setTimeout(() => {
         clean();
         reject(new Error("زمان پاسخ موتور تمام شد. اتصال اینترنت و بارگذاری صفحه را بررسی کن."));
       }, 120000);
+      this.pendingWaitReject = error => { clean(); reject(error); };
       worker.onmessage = event => {
         const data = event.data || {};
         if (data.op === "error") {
@@ -358,11 +363,13 @@ export class SeedSearchEngine {
   }
 
   stop(notify = true) {
-    const wasActive = this.running || Boolean(this.worker) || Boolean(this.state);
+    const wasActive = this.active || this.running || Boolean(this.worker) || Boolean(this.state);
     this.stopped = true;
     this.running = false;
+    this.active = false;
     clearInterval(this.timer);
     this.timer = null;
+    if (this.pendingWaitReject) this.pendingWaitReject(new Error("جست‌وجو توسط کاربر متوقف شد."));
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
@@ -377,6 +384,7 @@ export class SeedSearchEngine {
     if (this.finished) return;
     this.finished = true;
     this.running = false;
+    this.active = false;
     clearInterval(this.timer);
     this.timer = null;
     if (this.worker) {
