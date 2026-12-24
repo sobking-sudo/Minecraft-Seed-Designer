@@ -53,6 +53,7 @@ import { SeedSearchEngine } from "./seed-engine.js";
     onDone: (reason) => {
       $("engine-start").disabled = false;
       $("engine-stop").disabled = true;
+      $("search-seed").disabled = false;
       if (reason === "limit") $("engine-status").textContent = "به تعداد نتیجه‌ی انتخاب‌شده رسیدیم. می‌توانی جست‌وجوی تازه‌ای شروع کنی.";
       else if (reason === "stopped") $("engine-status").textContent = "جست‌وجو متوقف شد. نتیجه‌های پیدا شده باقی مانده‌اند.";
       else if (reason === "error") $("engine-status").textContent = "جست‌وجو به‌دلیل خطا متوقف شد.";
@@ -568,12 +569,14 @@ import { SeedSearchEngine } from "./seed-engine.js";
     $("engine-criteria").textContent = digits(0);
     $("engine-start").disabled = true;
     $("engine-stop").disabled = false;
+    $("search-seed").disabled = true;
     $("engine-status").textContent = "در حال شروع موتور…";
     try {
       await seedEngine.start(features.map((feature) => ({ ...feature })), worldExtent, Number($("engine-limit").value));
     } catch (error) {
       $("engine-start").disabled = false;
       $("engine-stop").disabled = true;
+      $("search-seed").disabled = false;
       $("engine-status").textContent = "خطا: " + (error?.message || String(error));
     }
   }
