@@ -25,6 +25,9 @@
 .engine-seed-value{font:600 13px monospace;color:#c8efa4;direction:ltr;overflow-wrap:anywhere}
 .engine-copy{height:30px;font-size:9px;padding:0 9px}
 .engine-result-spawn{font-size:10px;color:#9caf9b;margin:10px 0 6px}
+.engine-result-version{margin:8px 0;color:#e8c983;font-size:9px;line-height:1.8}
+.engine-result-location{padding:3px 0}
+.engine-result-actions{display:inline-flex;flex-wrap:wrap;gap:5px;margin-inline-start:8px;vertical-align:middle}
 .engine-result-items{margin:0;padding:0 17px 0 0;color:#cedbcd;font-size:10px;line-height:2}
 .engine-result-partial{margin:8px 0 0;color:#e8c983;font-size:9px;line-height:1.8}
 @media(max-width:600px){.engine-panel{padding:13px}.engine-heading{align-items:flex-start}.engine-actions{width:100%}.engine-actions .button{flex:1}.engine-metrics strong{font-size:14px}.engine-results{grid-template-columns:1fr}}
