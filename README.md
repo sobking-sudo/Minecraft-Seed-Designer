@@ -10,13 +10,13 @@ Open `index.html` in a modern browser over HTTPS or from a local static server. 
 
 - Interactive concept map with placeable markers and autosave.
 - Village, mountain, forest, lake, river, cave, desert, stronghold, island, spawn, ocean, and ruined portal tools.
-- Drag markers, rename them, set an approximate search radius, and assign required / preferred / optional priority.
+- Drag markers, rename them, set an approximate search radius, and assign required / preferred / optional priority. New markers are required by default; the search panel can make every marker required in one click.
 - Export a JSON blueprint.
 - Search real Minecraft Java 26.3 seeds in 1–3 Web Workers.
 - Exact structure-start filters for villages, strongholds, and ruined portals.
-- Biome filters for mountain, forest, desert, ocean, and river regions.
+- Biome filters for mountain, forest, desert, ocean, and river regions. Biome markers require the exact clicked coordinate to be in the selected biome, plus a surrounding near/area condition.
 - When no structure marker is present, the engine samples random 64-bit seeds directly instead of wasting time scanning structure-layout families that cannot filter biome-only searches.
-- Required markers are hard conditions. Preferred markers use a scored at-least-K condition (at least 60% of supported preferred markers must match); optional markers are skipped.
+- Required markers are hard conditions. Preferred markers use a scored at-least-K condition (at least 60% of supported preferred markers must match); optional markers are skipped. New markers default to required so a result cannot silently omit a newly placed feature.
 - Results include the seed and matching coordinates. Search can be stopped at any time.
 - Separate counters for seeds actually evaluated, candidate seed variants ruled out by the lower-48-bit structure-layout filter, structure layouts scanned, and evaluated seeds per second.
 
