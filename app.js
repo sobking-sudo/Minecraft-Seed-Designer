@@ -591,10 +591,17 @@ import { SeedSearchEngine } from "./seed-engine.js";
       const validCoords = Number.isFinite(x) && Number.isFinite(z);
       const dim = ["overworld", "nether", "end"].includes(item.dim) ? item.dim : "overworld";
       const details = document.createElement("span");
+      const extraInfo = item.kind === "structure" && Number.isFinite(Number(item.d))
+        ? " · فاصله از نشانگر: " + digits(item.d) + " بلوک"
+        : item.kind === "biome" && Number.isFinite(Number(item.area))
+          ? " · مساحت نمونه‌گیری‌شده: حدود " + digits(item.area) + " بلوک مربع"
+          : item.kind === "biome" && Number(item.d) === 0
+            ? " · زیست‌بوم در مختصات دقیق نشانگر تأیید شد"
+            : "";
       details.textContent = label + (validCoords
         ? " · X " + digits(x) + " · Z " + digits(z)
         : " · مختصات نامعتبر") +
-        (item.kind === "structure" ? " · نقطهٔ رسمی شروع ساختار" : " · نقطهٔ نمونه‌برداری زیست‌بوم");
+        (item.kind === "structure" ? " · نقطهٔ شروع ساختار" : " · نقطهٔ نمونه‌برداری زیست‌بوم") + extraInfo;
       row.appendChild(details);
 
       if (validCoords) {
