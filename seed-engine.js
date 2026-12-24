@@ -116,9 +116,11 @@ function makeQuery(features, extent, engineInfo) {
 
     const biomeRule = BIOME_TYPES[feature.type];
     if (biomeRule) {
-      const biomes = biomeRule.biomes
-        ? biomeRule.biomes.filter(name => availableBiomes.has(name))
-        : biomeRule.biomes;
+      const biomes = feature.type === "cave"
+        ? [...biomeRule.biomes]
+        : biomeRule.biomes
+          ? biomeRule.biomes.filter(name => availableBiomes.has(name))
+          : biomeRule.biomes;
       if (!biomes || !biomes.length) {
         unsupported.push((feature.name || feature.type) + " (زیست‌بوم در نسخه پیدا نشد)");
         return;
