@@ -133,6 +133,7 @@
               <option value="10">۱۰</option>
               <option value="20">۲۰</option>
             </select>
+            <button class="button button-outline" id="engine-require-all" type="button">ضروری‌کردن همه</button>
             <button class="button button-outline" id="engine-start" type="button">شروع دوباره</button>
             <button class="button button-danger" id="engine-stop" type="button" disabled>توقف</button>
           </div>
@@ -177,8 +178,8 @@
         <div class="range-row"><input id="feature-radius" type="range" min="100" max="2000" step="100" value="500"><strong id="radius-value">۵۰۰</strong></div>
         <label class="field-label" for="feature-priority">اهمیت در جست‌وجو</label>
         <select class="select-control" id="feature-priority">
-          <option value="required">ضروری</option>
-          <option value="preferred" selected>ترجیحی</option>
+          <option value="required" selected>ضروری</option>
+          <option value="preferred">ترجیحی</option>
           <option value="optional">اختیاری</option>
         </select>
         <div class="inspector-note">ضروری: باید برقرار باشد. ترجیحی: برای امتیازدهی استفاده می‌شود. اختیاری: در جست‌وجو نادیده گرفته می‌شود.</div>
