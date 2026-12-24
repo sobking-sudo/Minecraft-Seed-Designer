@@ -1,8 +1,6 @@
 import { loadFinderData } from "https://cdn.jsdelivr.net/gh/mrdarrengriffin/seedcraft@1917f9da741124dc06f651ec2f288be850ca4ed1/demo/finder-api.js";
 
 const TWO48 = 281474976710656;
-const CAVE_BIOMES = ["dripstone_caves", "lush_caves", "deep_dark"];
-
 function randomUpper() {
   const values = new Uint32Array(2);
   if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(values);
@@ -50,12 +48,6 @@ const BIOME_TYPES = {
     biomes: ["river", "frozen_river"],
     mode: "near",
     label: "رودخانه"
-  },
-  cave: {
-    // Seedcraft's biome evaluator supports the 3D cave-biome set (not surface-only biome tests).
-    biomes: CAVE_BIOMES,
-    mode: "near",
-    label: "زیست‌بوم غاری"
   }
 };
 
@@ -116,11 +108,9 @@ function makeQuery(features, extent, engineInfo) {
 
     const biomeRule = BIOME_TYPES[feature.type];
     if (biomeRule) {
-      const biomes = feature.type === "cave"
-        ? [...biomeRule.biomes]
-        : biomeRule.biomes
-          ? biomeRule.biomes.filter(name => availableBiomes.has(name))
-          : biomeRule.biomes;
+      const biomes = biomeRule.biomes
+        ? biomeRule.biomes.filter(name => availableBiomes.has(name))
+        : biomeRule.biomes;
       if (!biomes || !biomes.length) {
         unsupported.push((feature.name || feature.type) + " (زیست‌بوم در نسخه پیدا نشد)");
         return;
@@ -136,6 +126,7 @@ function makeQuery(features, extent, engineInfo) {
 
     const name = feature.name || feature.type;
     const why = {
+      cave: "غار: ارزیاب فعلی فقط زیست‌بوم سطحی را می‌سنجد و غار زیرزمینی را تأیید نمی‌کند",
       lake: "دریاچه: شکل آبگیر با فیلتر فعلی قابل تأیید نیست",
       island: "جزیره: نیاز به بررسی شکل زمین و ساحل دارد",
       spawn: "اسپاون: فعلاً نشانگر مرجع است و محل اسپاون واقعی را محدود نمی‌کند"
